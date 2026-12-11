@@ -770,3 +770,31 @@ test('los accessors de vencimiento del Documento no cambiaron con la integració
     expect($doc->dias_para_vencimiento)->toBe(10)
         ->and($doc->semaforo_vencimiento)->toBe('critico');
 });
+
+test('un nombre manual con puntos (Rev.07) igual recibe la extensión real del archivo', function () {
+    fakeGraphGenerico();
+
+    $doc = Documento::create([
+        'codigo' => 'DOC-SP-022',
+        'nombre' => 'Documento con puntos en el nombre',
+        'area' => 'Calidad',
+        'tipo_documento' => 'Formato',
+        'estatus' => 'vigente',
+    ]);
+
+    $version = DocumentoVersion::create([
+        'documento_id' => $doc->id,
+        'version' => 'VER-1',
+        'estatus' => 'vigente',
+        'revision_actual' => '0',
+        'sp_folder_path' => RAIZ . '/Formatos',
+    ]);
+
+    $archivo = UploadedFile::fake()->create('oficial.pdf', 500, 'application/pdf');
+    $path = $archivo->store('documentos-oficiales', 'public');
+
+    (new PublicarVersionEnSharePoint($doc->id, $version->id, $path, null, false, 'P-CAL-04 Revisión Rev.07 V3382026'))
+        ->handle(app(\App\Actions\SharePoint\PublishDocumentoVersion::class));
+
+    Http::assertSent(fn ($request) => str_contains(urldecode($request->url()), 'Rev.07 V3382026.pdf'));
+});

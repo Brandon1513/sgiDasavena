@@ -11,9 +11,7 @@ use Illuminate\Support\Facades\Storage;
 
 class PublishDocumentoVersion
 {
-    public function __construct(private SharePointService $sp)
-    {
-    }
+    public function __construct(private SharePointService $sp) {}
 
     /**
      * Calcula la carpeta BASE sugerida para un vigente nuevo:
@@ -44,16 +42,16 @@ class PublishDocumentoVersion
         }
 
         $carpetasArea = $this->sp->listarHijos($driveId, $raiz['id']);
-        $nombresArea = collect($carpetasArea)->filter(fn ($i) => isset($i['folder']))->pluck('name')->all();
+        $nombresArea = collect($carpetasArea)->filter(fn($i) => isset($i['folder']))->pluck('name')->all();
         $nombreArea = Clasificador::buscarNombreAreaExistente($nombresArea, $area);
 
         if (!$nombreArea) {
             return null;
         }
 
-        $carpetaArea = collect($carpetasArea)->first(fn ($i) => $i['name'] === $nombreArea);
+        $carpetaArea = collect($carpetasArea)->first(fn($i) => $i['name'] === $nombreArea);
         $hijosArea = $this->sp->listarHijos($driveId, $carpetaArea['id']);
-        $nombresTipo = collect($hijosArea)->filter(fn ($i) => isset($i['folder']))->pluck('name')->all();
+        $nombresTipo = collect($hijosArea)->filter(fn($i) => isset($i['folder']))->pluck('name')->all();
 
         $nombreTipo = Clasificador::buscarNombreTipoExistente($nombresTipo, $tipoCanonico)
             ?? Clasificador::carpetaVigente($tipoCanonico);
@@ -252,7 +250,7 @@ class PublishDocumentoVersion
         }
 
         $carpetasArea = $this->sp->listarHijos($driveId, $obsoletoRoot['id']);
-        $nombresArea = collect($carpetasArea)->filter(fn ($i) => isset($i['folder']))->pluck('name')->all();
+        $nombresArea = collect($carpetasArea)->filter(fn($i) => isset($i['folder']))->pluck('name')->all();
         $nombreArea = Clasificador::buscarNombreAreaExistente($nombresArea, $doc->area);
 
         if (!$nombreArea) {
@@ -273,15 +271,15 @@ class PublishDocumentoVersion
             return null;
         }
 
-        $carpetaArea = collect($carpetasArea)->first(fn ($i) => $i['name'] === $nombreArea);
+        $carpetaArea = collect($carpetasArea)->first(fn($i) => $i['name'] === $nombreArea);
         $hijosArea = $this->sp->listarHijos($driveId, $carpetaArea['id']);
-        $nombresObsoletos = collect($hijosArea)->filter(fn ($i) => isset($i['folder']))->pluck('name')->all();
+        $nombresObsoletos = collect($hijosArea)->filter(fn($i) => isset($i['folder']))->pluck('name')->all();
 
         $nombreExistente = Clasificador::buscarNombreObsoletosExistente($nombresObsoletos, $tipoCanonico);
 
         if ($nombreExistente) {
             return [
-                'id' => collect($hijosArea)->first(fn ($i) => $i['name'] === $nombreExistente)['id'],
+                'id' => collect($hijosArea)->first(fn($i) => $i['name'] === $nombreExistente)['id'],
                 'path' => "{$obsoletoRootPath}/{$nombreArea}/{$nombreExistente}",
             ];
         }
@@ -309,7 +307,7 @@ class PublishDocumentoVersion
         }
 
         $ruta = mb_strtolower(trim(substr($ruta, $pos + 5), '/'));
-        $dentroDe = fn (string $base) => $base === '' || $ruta === $base || str_starts_with($ruta, "{$base}/");
+        $dentroDe = fn(string $base) => $base === '' || $ruta === $base || str_starts_with($ruta, "{$base}/");
 
         $vigentes = mb_strtolower(trim((string) config('sharepoint.root_folder'), '/'));
         $obsoletos = mb_strtolower(trim((string) config('sharepoint.obsoleto_root_folder'), '/'));
@@ -326,8 +324,16 @@ class PublishDocumentoVersion
         $extensionReal = pathinfo($filePathPublic, PATHINFO_EXTENSION);
 
         if ($nombreManual) {
-            $yaTieneExtension = pathinfo($nombreManual, PATHINFO_EXTENSION) !== '';
-            $nombre = $yaTieneExtension ? $nombreManual : "{$nombreManual}.{$extensionReal}";
+            // Solo cuenta como "ya trae extensión" si el nombre termina exactamente en la
+            // extensión real del archivo. Antes bastaba cualquier punto: con nombres como
+            // "Rev.07 V3382026" tomaba "07 V3382026" como extensión y subía el archivo
+            // sin ".pdf", y SharePoint no podía abrirlo.
+            $yaTieneExtension = $extensionReal !== ''
+                && str_ends_with(mb_strtolower($nombreManual), '.' . mb_strtolower($extensionReal));
+
+            $nombre = ($yaTieneExtension || $extensionReal === '')
+                ? $nombreManual
+                : "{$nombreManual}.{$extensionReal}";
 
             return $this->limpiar($nombre);
         }
